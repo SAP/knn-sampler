@@ -57,7 +57,7 @@ class ImputationContext:
 
         full_len, _ = full_df.shape
         context_len, _ = context_only_df.shape
-        if context_len + len([i for i in missing_mask if i]) != full_len:
+        if context_len + int(missing_mask.sum()) != full_len:
             raise ValueError("mismatch between context values and full_df values")
 
         return ImputationContext(

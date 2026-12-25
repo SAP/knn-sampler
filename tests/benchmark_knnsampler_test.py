@@ -2,6 +2,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pytest
 
 import benchmark_knnsampler as coverage
 from src.data_preparation.data_preparation import Mar, Mcar, Rate
@@ -57,3 +58,22 @@ def test_coverage_grouping_and_plot_dimensions(monkeypatch):
             plt.close("all")
     finally:
         plt.close("all")
+
+
+def test_process_combination_is_replayable():
+    args: coverage.IterativeMetric = ("linear", coverage.mechanisms[0], 30, 0.1, 0)
+    first = coverage.process_combination(args)
+    second = coverage.process_combination(args)
+    assert len(first) == len(coverage.upper_percentiles)
+    for (g1, m1, up1, size1, rate1, it1, cp1), (
+        g2,
+        m2,
+        up2,
+        size2,
+        rate2,
+        it2,
+        cp2,
+    ) in zip(first, second, strict=True):
+        assert (g1, up1, size1, rate1, it1) == (g2, up2, size2, rate2, it2)
+        assert m1 == m2
+        assert cp1 == pytest.approx(cp2)

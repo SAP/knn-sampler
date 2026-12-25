@@ -71,6 +71,8 @@ imputer_classes: dict[type[Imputer], dict[str, typing.Any]] = {
 
 ## KnnSampler config ##
 iterations = 5
+# Fixed root seed for the benchmark sweep; iteration i uses BENCHMARK_BASE_SEED + i.
+BENCHMARK_BASE_SEED = 42
 #######################
 
 # Data regeneration policy
@@ -243,7 +245,8 @@ def evaluate_imputers(
             ignore_index=True,
         ).to_frame()
         p_value = calculate_p_value(
-            permutation_test(Z, config.n_permutations), energy_distance
+            permutation_test(Z, config.n_permutations, random_state=42),
+            energy_distance,
         )
 
         rmse_values[imputer] = rmse_value
@@ -387,7 +390,7 @@ def benchmark_for_seed(
     )
 
 
-def benchmark():
+def benchmark() -> None:
     # Measure actual execution time
     start_time = time.perf_counter()
 
@@ -405,7 +408,7 @@ def benchmark():
             list[dict[str, str]],
         ],
     ] = {}
-    base_seed = np.random.randint(1, 1 * 10**8)
+    base_seed = BENCHMARK_BASE_SEED
 
     for iteration in (bar := trange(iterations)):
         seed = base_seed + iteration
@@ -499,7 +502,7 @@ def benchmark():
     print("=" * 60)
 
 
-def main():
+def main() -> None:
     profiler = Profiler([evaluate_imputers, benchmark_for_seed])
     profiler.start_profile(benchmark)
     stats_file = Path("./assets/profiling/benchmark_all_results.txt")

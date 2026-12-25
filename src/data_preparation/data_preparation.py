@@ -43,8 +43,8 @@ class Rate:
     """Missing-value fraction in [0, 1]. Do not mutate while used as a dict/set key."""
 
     def __init__(self, nb: float) -> None:
-        if not 0 <= nb <= 1:
-            raise ValueError("Rate should be between 0 and 1")
+        if isinstance(nb, bool) or not math.isfinite(nb) or not 0 <= nb <= 1:
+            raise ValueError("Rate should be a finite number between 0 and 1")
         self._nb = nb
 
     @property
@@ -53,8 +53,8 @@ class Rate:
 
     @nb.setter
     def nb(self, nb: float) -> None:
-        if not 0 <= nb <= 1:
-            raise ValueError("Rate should be between 0 and 1")
+        if isinstance(nb, bool) or not math.isfinite(nb) or not 0 <= nb <= 1:
+            raise ValueError("Rate should be a finite number between 0 and 1")
         self._nb = nb
 
     def __eq__(self, value: object) -> bool:
@@ -88,6 +88,17 @@ class NoAdditionalMissingValues(MissingDataGenerator):
         return np.array([]), pd.Series()
 
 
+def _validate_missing_count(missing_values: int | Rate) -> None:
+    """Reject booleans and negative counts for missing-value generators."""
+    if isinstance(missing_values, bool) or (
+        isinstance(missing_values, int) and missing_values < 0
+    ):
+        raise ValueError(
+            "missing_values should be a non-negative integer or a Rate,"
+            f" got '{missing_values}'"
+        )
+
+
 class Mcar(MissingDataGenerator):
     """Missing Completely At Random missing-data generator.
 
@@ -107,11 +118,7 @@ class Mcar(MissingDataGenerator):
         random_state: int | None = None,
     ) -> None:
         super().__init__()
-        if isinstance(missing_values, int) and missing_values < 0:
-            raise ValueError(
-                f"missing_values should be a non-negative integer or a Rate,"
-                f" got '{missing_values}'"
-            )
+        _validate_missing_count(missing_values)
         self.missing_values = missing_values
         self.random_state = random_state
 
@@ -175,11 +182,7 @@ class Mar(MissingDataGenerator):
         random_state: int | None = None,
     ) -> None:
         super().__init__()
-        if isinstance(missing_values, int) and missing_values < 0:
-            raise ValueError(
-                f"missing_values should be a non-negative integer or a Rate,"
-                f" got '{missing_values}'"
-            )
+        _validate_missing_count(missing_values)
         try:
             valid = (
                 math.isfinite(chunk_start)

@@ -31,14 +31,14 @@ def multivariate_energy_distance(
     unbiased : bool, default=True
         Whether to use unbiased U-statistic estimators for intra-sample distances.
     chunk_threshold : int, default=200_000_000
-        Approximate memory (in element * feature * 8 byte units) threshold used
-        to decide when to fall back to chunked/block computations.
+        Approximate memory budget in bytes used to decide when to fall back to
+        chunked/block computations (each float64 element occupies 8 bytes).
 
     Returns
     -------
     float
-        Estimated energy distance. Non-negative for independent samples; equals
-        0 in expectation when both samples come from the same distribution.
+        Estimated energy distance. Equals 0 in expectation for identical
+        distributions; ``unbiased=True`` can return slightly negative values.
 
     Raises
     ------
