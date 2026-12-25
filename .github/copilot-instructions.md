@@ -94,10 +94,10 @@ Documentation serves as an operational specification, not narrative prose.
 
 - **Naming**: Use snake_case for variables/functions/methods/modules, PascalCase for classes, SCREAMING_SNAKE_CASE for constants.
 - **Type hints**: Annotate all function signatures; use `mypy` for static type checking.
-- **Enumerations**: Prefer `StrEnum` for string-valued enumerations.
+- **Enumerations**: Prefer `Literal` plus a canonical tuple of allowed values for closed string options (validated at runtime via `validate_option`); use `StrEnum` when enum behavior (iteration, member names) is required.
 - **Error handling**: Use specific exception types; avoid bare `except`.
 - **Formatting and linting**: Use `ruff` for formatting and linting; follow rules configured in `pyproject.toml`.
-- **Testing**: Use `pytest`; use plain `assert` and `pytest.raises` for error cases.
+- **Testing**: Use `pytest` for discovery and execution; prefer plain `assert` and `pytest.raises` in new tests, while `unittest.TestCase` suites are accepted in existing modules.
 
 ## Quality gates
 

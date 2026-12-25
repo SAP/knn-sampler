@@ -340,6 +340,42 @@ class TestLoadConfigErrors:
             load_from_conf(tmp_path, conf)
 
 
+class TestBooleanOptions:
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("True", True),
+            ("true", True),
+            ("1", True),
+            ("YES", True),
+            ("False", False),
+            ("0", False),
+            ("off", False),
+        ],
+    )
+    def test_plot_and_profile_accept_boolean_vocabulary(self, tmp_path, raw, expected):
+        conf = base_conf().replace("plot_results = False", f"plot_results = {raw}")
+        conf = conf.replace("profile = False", f"profile = {raw}")
+        config = load_from_conf(tmp_path, conf)
+        assert config.plot_results is expected
+        assert config.profile is expected
+
+    @pytest.mark.parametrize("raw", ["maybe", "FALSEE", "", "2"])
+    def test_invalid_boolean_in_main_config_raises(self, tmp_path, raw):
+        conf = base_conf().replace("plot_results = False", f"plot_results = {raw}")
+        with pytest.raises(ValueError, match="plot_results should be a boolean"):
+            load_from_conf(tmp_path, conf)
+
+    @pytest.mark.parametrize("raw", ["maybe", "2", ""])
+    def test_invalid_boolean_hyperparameter_raises(self, tmp_path, raw):
+        hyperparameters = f"""
+[KnnSampler]
+compute_bounds = {raw} : bool
+"""
+        with pytest.raises(ValueError, match="Could not convert"):
+            load_from_conf(tmp_path, base_conf(), hyperparameters)
+
+
 class TestDumpPath:
     def test_quoted_nonexistent_dump_path_is_kept(self, tmp_path):
         """Regression: a quoted path to a file that does not exist yet must be

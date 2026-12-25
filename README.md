@@ -66,8 +66,12 @@ For reproducible seeded KnnSampler runs, set the dataset `random_state` and
 preparation and missing-value selection; the execution seed controls sampling
 for imputers that honor it. Each `do_imputation(..., iterations=N)` iteration
 receives an independent derived seed, while `task main` runs one execution per
-imputer. Leave the execution seed blank to run unseeded. `KNNxKDEImputer` uses
-global randomness internally and is not fully reproducible.
+imputer. Leave the execution seed blank to run unseeded. `KNNxKDEImputer`
+honors this seed for both donor/KDE sampling and the final per-cell draw, so
+seeded runs are reproducible. For compatibility with the original kNNxKDE
+implementation, it includes an unscaled sequential index column alongside the
+MinMax-scaled X and Y columns in the distance computation; its variance grows
+with row count and increasingly dominates neighbor distances on large datasets.
 
 `KnnSampler`'s K-fold selection uses `optimal_k_random_state` (default `42`,
 integer in `[0, 4294967295]`; `None` is Python-API-only) in the `[KnnSampler]`
@@ -94,8 +98,14 @@ Note: the benchmarking scripts do not have dedicated configuration files. To cha
 
 For comparing imputation algorithms with each other.
 
-A fixed benchmark seed reproduces the prepared datasets. Stochastic imputations,
-permutation tests and execution times may still vary.
+`benchmark_all.py` uses a fixed root seed (`BENCHMARK_BASE_SEED = 42`) for data
+preparation, imputation execution and permutation tests; execution **times**
+still vary. Result tables report RMSE, energy distance, permutation p-values
+and mean/std across iterations, without effect sizes or confidence intervals
+for the differences, and without correction for multiple comparisons across
+imputers, metrics and parameter settings. `benchmark_knnsampler.py` derives
+deterministic seeds from each (geometry, mechanism, sample size, missing rate,
+iteration) combination.
 
 ```shell
 poetry run task benchmark_all

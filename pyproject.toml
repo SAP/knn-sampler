@@ -29,12 +29,6 @@ pytest = "^9"
 line-profiler = "^5"
 ipykernel = "^7"
 
-# Poetry <2 support
-# [tool.poetry.dependencies]
-# python = ">=3.12,<4.0"
-
-# [tool.poetry]
-# package-mode = false
 mypy = "^2.4"
 pandas-stubs = "^3.0.5.260914"
 types-tqdm = "^4.70.0.20260906"
@@ -68,17 +62,6 @@ warn_unused_ignores = true
 warn_return_any = true
 
 [[tool.mypy.overrides]]
-# Research scripts and legacy modules are not fully annotated (yet)
-module = [
-    "benchmark_all",
-    "benchmark_knnsampler",
-    "src.imputation_plot",
-    "src.imputation.knnxkde",
-]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-
-[[tool.mypy.overrides]]
 # Tests are still checked (check_untyped_defs) but need not annotate every
 # TestCase method signature
 module = ["tests.*"]
@@ -92,6 +75,8 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = "."
+testpaths = ["tests"]
+filterwarnings = ["error"]
 
 [build-system]
 requires = ["poetry-core"]

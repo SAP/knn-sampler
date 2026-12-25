@@ -11,6 +11,8 @@ from src.data_preparation.data_preparation import (
 )
 from src.data_preparation.dataset_description import DatasetDescriptor
 from src.imputation import Imputer, KnnImputer, KnnSampler, LinearImputer
+from src.imputation_context import ImputationContext
+from src.imputation_plot import ImputationPlot
 from src.utils import do_imputation, instantiate_imputers
 from tests.testutils import prepare_generated_data
 
@@ -259,6 +261,12 @@ class TestDoImputation:
             assert execution_time >= 0.0
 
 
+def test_negative_iterations_raises(complete_data: DataFrameMLData):
+    imputer = KnnImputer(ml_data=complete_data)
+    with pytest.raises(ValueError, match="iterations must be >= 0"):
+        do_imputation(imputer, iterations=-1)
+
+
 class TestInstantiateImputers:
     def test_instantiates_with_kwargs(self, generated_data: DataFrameMLData):
         imputers = list(
@@ -268,6 +276,17 @@ class TestInstantiateImputers:
         assert isinstance(imputers[0], KnnImputer)
         assert imputers[0].knn_imputer.n_neighbors == 3
 
+    def test_internal_type_error_is_not_misreported_as_bad_kwarg(
+        self, generated_data: DataFrameMLData
+    ):
+        class FailingImputer(LinearImputer):
+            def __init__(self, ml_data: DataFrameMLData, value: int = 1):
+                super().__init__(ml_data)
+                raise TypeError("bad internal call")
+
+        with pytest.raises(TypeError, match="bad internal call"):
+            list(instantiate_imputers({FailingImputer: {"value": 2}}, generated_data))
+
     def test_unknown_kwarg_raises_on_iteration(self, generated_data: DataFrameMLData):
         # instantiate_imputers is a generator: the error fires on iteration
         generator = instantiate_imputers(
@@ -275,3 +294,23 @@ class TestInstantiateImputers:
         )
         with pytest.raises(ValueError, match="bogus_option"):
             list(generator)
+
+
+def test_uncertainty_plot_uses_empirical_interval_label():
+    df = pd.DataFrame({"X": [1.0, 2.0, 3.0], "Y": [1.0, np.nan, 3.0]})
+    descriptor = DatasetDescriptor("X", "Y")
+    context = ImputationContext.create_imputation_context(
+        DataFrameMLData(df, descriptor),
+        pd.Series([2.0], index=[1]),
+        pd.DataFrame({"X": [1.0, 2.0, 3.0], "Y": [1.0, 2.0, 3.0]}, index=[0, 1, 2]),
+    )
+    plot = ImputationPlot("KnnSampler", context, 3, 1)
+    try:
+        plot.plot_uncertainty_results(5.0, 95.0, [1.0], [3.0])
+        legend = plot.figures[-1].axes[0].get_legend()
+        assert legend is not None
+        labels = [text.get_text() for text in legend.get_texts()]
+        assert "Empirical Neighborhood Interval" in labels
+        assert not any("Confidence Interval" in label for label in labels)
+    finally:
+        plot.close_all()

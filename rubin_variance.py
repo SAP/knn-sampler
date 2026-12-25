@@ -8,8 +8,16 @@ from src.utils import do_imputation
 
 def rubin_variance(
     imputed_dfs: list[pd.DataFrame],
-) -> tuple[np.floating, float, np.floating]:
+) -> tuple[float, float, float]:
+    """Combine Rubin's within- and between-imputation variances (m >= 2).
+
+    Returns ``(W, B, T)`` where ``T = W + (1 + 1/m) * B``. Degrees of freedom,
+    confidence intervals and effect sizes are intentionally not computed here;
+    see Rubin (1987) and Barnard & Rubin (1999) for inference with small m.
+    """
     m = len(imputed_dfs)
+    if m < 2:
+        raise ValueError(f"rubin_variance requires at least 2 imputations, got {m}")
     # Calculate the mean and variance for each dataset
     means = np.zeros(m)
     variances = np.zeros(m)
@@ -26,40 +34,35 @@ def rubin_variance(
     # Total variance
     T = W + ((1 + 1 / m) * B)
 
-    return W, B, T
+    return float(W), float(B), float(T)
 
 
-generator = DataGenerator(
-    linear_interpolation_ratio=1,
-    sample_size=100,
-    missing_generator=Mcar(Rate(0.1)),
-    geometry_type="linear",
-)
+def main() -> None:
+    generator = DataGenerator(
+        linear_interpolation_ratio=1,
+        sample_size=100,
+        missing_generator=Mcar(Rate(0.1), random_state=7),
+        geometry_type="linear",
+        random_state=7,
+    )
+    data = generator.prepare_data()
+    sampler = KnnSampler(
+        ml_data=data, lower_percentiles=[5], upper_percentiles=[95], compute_bounds=True
+    )
+    imputation_results = do_imputation(sampler, iterations=5, random_state=42)[sampler]
+    resulted_dataframes = [df for df, _ in imputation_results]
 
-data = generator.prepare_data()
+    w, b, total_variance = rubin_variance(resulted_dataframes)
+    print("Within-imputation variance: ", w)
+    print("Between-imputation variance: ", b)
+    print("total variance : ", total_variance)
 
-sampler = KnnSampler(
-    ml_data=data, lower_percentiles=[5], upper_percentiles=[95], compute_bounds=True
-)
-
-imputation_results = do_imputation(sampler, iterations=5)[sampler]
-
-resulted_dataframes = [df for df, _ in imputation_results]
-
-w, b, total_variance = rubin_variance(resulted_dataframes)
-
-print("Within-imputation variance: ", w)
-print("Between-imputation variance: ", b)
-
-print("total variance : ", total_variance)
+    for i, imputed_df in enumerate(resulted_dataframes):
+        print(f"Description for Imputation {i + 1}:")
+        print(imputed_df.describe())
+        print("mode:\n", imputed_df.mode().iloc[0])
+        print("median", imputed_df.median())
 
 
-for i, imputed_df in enumerate(resulted_dataframes):
-    print(f"Description for Imputation {i + 1}:")
-    print(imputed_df.describe())
-
-    mode = imputed_df.mode().iloc[0]
-
-    print("mode:\n", mode)
-
-    print("median", imputed_df.median())
+if __name__ == "__main__":
+    main()
