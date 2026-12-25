@@ -192,10 +192,24 @@ def instantiate_imputers(
     data: DataFrameMLData,
 ) -> Generator[Imputer, Any, None]:
     for ic, kwargs in imputer_classes.items():
-        accepted_args = inspect.getfullargspec(ic.__init__)[0]
-        unrecognized_args = sorted(set(kwargs) - set(accepted_args))
-        if unrecognized_args:
-            raise ValueError(
-                f"Wrong configuration arguments for {ic.__name__}, unexpected hyperparameter(s) : {', '.join(unrecognized_args)}"
-            )
+        parameters = inspect.signature(ic.__init__).parameters
+        accepts_kwargs = any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            for parameter in parameters.values()
+        )
+        if not accepts_kwargs:
+            accepted_args = {
+                name
+                for name, parameter in parameters.items()
+                if parameter.kind
+                in (
+                    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                    inspect.Parameter.KEYWORD_ONLY,
+                )
+            }
+            unrecognized_args = sorted(set(kwargs) - accepted_args)
+            if unrecognized_args:
+                raise ValueError(
+                    f"Wrong configuration arguments for {ic.__name__}, unexpected hyperparameter(s) : {', '.join(unrecognized_args)}"
+                )
         yield ic(data, **kwargs)

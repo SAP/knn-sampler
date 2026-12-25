@@ -287,6 +287,35 @@ class TestInstantiateImputers:
         with pytest.raises(TypeError, match="bad internal call"):
             list(instantiate_imputers({FailingImputer: {"value": 2}}, generated_data))
 
+    def test_keyword_only_arguments_are_accepted(self, generated_data: DataFrameMLData):
+        class KeywordOnlyImputer(LinearImputer):
+            def __init__(self, ml_data: DataFrameMLData, *, value: int = 1) -> None:
+                super().__init__(ml_data)
+                self.value = value
+
+        imputers = list(
+            instantiate_imputers({KeywordOnlyImputer: {"value": 2}}, generated_data)
+        )
+        assert len(imputers) == 1
+        assert isinstance(imputers[0], KeywordOnlyImputer)
+        assert imputers[0].value == 2
+
+    def test_var_keyword_constructor_accepts_extra_options(
+        self, generated_data: DataFrameMLData
+    ):
+        class FlexibleImputer(LinearImputer):
+            def __init__(self, ml_data: DataFrameMLData, **kwargs: object) -> None:
+                super().__init__(ml_data)
+                self.options = kwargs
+
+        imputers = list(
+            instantiate_imputers(
+                {FlexibleImputer: {"alpha": 1, "beta": 2}}, generated_data
+            )
+        )
+        assert isinstance(imputers[0], FlexibleImputer)
+        assert imputers[0].options == {"alpha": 1, "beta": 2}
+
     def test_unknown_kwarg_raises_on_iteration(self, generated_data: DataFrameMLData):
         # instantiate_imputers is a generator: the error fires on iteration
         generator = instantiate_imputers(
