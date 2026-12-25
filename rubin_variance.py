@@ -9,11 +9,9 @@ from src.utils import do_imputation
 def rubin_variance(
     imputed_dfs: list[pd.DataFrame],
 ) -> tuple[float, float, float]:
-    """Combine Rubin's within- and between-imputation variances (m >= 2).
+    """Combine Rubin's variances: returns (W, B, T), T = W + (1 + 1/m) * B.
 
-    Returns ``(W, B, T)`` where ``T = W + (1 + 1/m) * B``. Degrees of freedom,
-    confidence intervals and effect sizes are intentionally not computed here;
-    see Rubin (1987) and Barnard & Rubin (1999) for inference with small m.
+    Requires m >= 2; no degrees of freedom, intervals or effect sizes.
     """
     m = len(imputed_dfs)
     if m < 2:

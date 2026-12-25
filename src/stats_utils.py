@@ -37,10 +37,8 @@ def multivariate_energy_distance(
     Returns
     -------
     float
-        Estimated energy distance. Equals 0 in expectation when both samples
-        come from the same distribution. With ``unbiased=True``, the U-statistic
-        estimator can be slightly negative (including for identical samples);
-        see ``unbiased=False`` for a non-negative biased estimator.
+        Estimated energy distance. Equals 0 in expectation for identical
+        distributions; ``unbiased=True`` can return slightly negative values.
 
     Raises
     ------

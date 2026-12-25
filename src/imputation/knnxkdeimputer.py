@@ -20,12 +20,10 @@ class KNNxKDEImputer(Imputer):
 
     This ordering is critical: TARGET_COL_IDX = 2 refers to the target column in the [Index, X, Y] matrix.
     The index column participates in distance calculations and affects neighbor selection, preserving the original kNNxKDE algorithm behavior from the research paper.
-    Because the sequential index is not scaled while X and Y are MinMax-scaled to
-    [0, 1], its variance grows with the number of rows and increasingly dominates
-    neighbor distances on large datasets.
+    The unscaled index dominates neighbor distances as row count grows
+    (paper-compatible behavior).
 
-    Execution randomness is controlled via ``execute(random_state=...)``; the
-    supplied seed drives both donor/KDE sampling and the final draw per cell.
+    Execution randomness is controlled by ``execute(random_state=...)``.
     """
 
     TARGET_COL_IDX = 2  # Index of target column in [Index, X, Y] matrix
@@ -92,8 +90,7 @@ class KNNxKDEImputer(Imputer):
         rng = np.random.default_rng(random_state)
         for (row_idx, col_idx), draws in samples.items():
             if col_idx == self.TARGET_COL_IDX and len(draws) > 0:
-                # row_idx is positional (from data_matrix built with np.arange),
-                # so use .iloc to avoid interpreting it as an index label.
+                # row_idx is positional; .loc would treat it as a label.
                 df.iloc[row_idx, target_pos] = rng.choice(draws)
 
         df[[input_col, target_col]] = scaler.inverse_transform(

@@ -158,11 +158,7 @@ class KNNxKDE:
         sigmas: np.ndarray,
         current_miss_pattern: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
-        """Return receivers, givers and neighbor probabilities for one missing pattern.
-
-        Returns None when the pattern has no missing values, only missing values,
-        or no suitable donors.
-        """
+        """Return (receivers, givers, probabilities) or None if the pattern is skipped."""
         if not np.logical_or.reduce(current_miss_pattern):
             return None  # if there is no missing value, do nothing
         if np.logical_and.reduce(current_miss_pattern):
@@ -213,14 +209,12 @@ class KNNxKDE:
         nb_draws : int, default=1000
             Number of samples to generate for each missing cell (>= 1).
         random_state : int | None, default=None
-            Seed for the local NumPy generator used for donor and noise draws.
-            None yields nondeterministic draws without touching global RNG state.
+            Seed for donor and noise draws; None is nondeterministic.
 
         Returns
         -------
         dict[tuple[int, int], np.ndarray]
-            Dictionary mapping (row_idx, col_idx) tuples to arrays of imputed
-            samples. Empty when no pattern has suitable donors.
+            Mapping (row_idx, col_idx) -> imputed samples; empty if no donors.
         """
         if nb_draws < 1:
             raise ValueError(f"nb_draws must be >= 1, got {nb_draws}")
