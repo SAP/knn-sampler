@@ -322,7 +322,8 @@ class TestDataPreparation(unittest.TestCase):
         generator = DataGenerator(
             linear_interpolation_ratio=1,
             sample_size=1000,
-            missing_generator=Mcar(Rate(0.3)),
+            missing_generator=Mcar(Rate(0.3), random_state=7),
+            random_state=42,
         )
         data = generator.prepare_data()
         self.assertIsNotNone(data)
@@ -332,7 +333,8 @@ class TestDataPreparation(unittest.TestCase):
         preparator = ExcelDataPreparator(
             dataset_descriptor=Datasets.PUBLICATION_DATASET,
             sample_size=1000,
-            missing_generator=Mcar(Rate(0.3)),
+            missing_generator=Mcar(Rate(0.3), random_state=7),
+            random_state=42,
         )
         data = preparator.prepare_data()
         self.assertIsNotNone(data)
@@ -342,7 +344,8 @@ class TestDataPreparation(unittest.TestCase):
         generator = DataGenerator(
             linear_interpolation_ratio=1,
             sample_size=1000,
-            missing_generator=Mar(0.5, 1.5, Rate(0.3)),
+            missing_generator=Mar(0.5, 1.5, Rate(0.3), random_state=7),
+            random_state=42,
         )
         data = generator.prepare_data()
         self.assertIsNotNone(data)
@@ -352,7 +355,8 @@ class TestDataPreparation(unittest.TestCase):
         preparator = ExcelDataPreparator(
             dataset_descriptor=Datasets.PUBLICATION_DATASET,
             sample_size=1000,
-            missing_generator=Mar(0.5, 1.5, Rate(0.3)),
+            missing_generator=Mar(0.5, 1.5, Rate(0.3), random_state=7),
+            random_state=42,
         )
         data = preparator.prepare_data()
         self.assertIsNotNone(data)
@@ -363,7 +367,8 @@ class TestDataPreparation(unittest.TestCase):
         generator = DataGenerator(
             linear_interpolation_ratio=1,
             sample_size=1000,
-            missing_generator=Mar(0.5, 1.5, missing_values=100),
+            missing_generator=Mar(0.5, 1.5, missing_values=100, random_state=7),
+            random_state=42,
         )
         data = generator.prepare_data()
         self.assertIsNotNone(data)
@@ -508,6 +513,20 @@ def test_data_generator_rejects_non_integer_sample_size():
             sample_size=True,
             missing_generator=NoAdditionalMissingValues(),
         )
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_bool_missing_values_are_rejected(value):
+    with pytest.raises(ValueError, match="missing_values should be a non-negative"):
+        Mcar(value)
+    with pytest.raises(ValueError, match="missing_values should be a non-negative"):
+        Mar(0, 1, value)
+
+
+@pytest.mark.parametrize("value", [True, False, float("nan"), float("inf")])
+def test_rate_rejects_bool_and_non_finite(value):
+    with pytest.raises(ValueError, match="Rate should be a finite number"):
+        Rate(value)
 
 
 def test_excel_preparator_rejects_nan_sample_size():

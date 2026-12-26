@@ -692,12 +692,15 @@ class KnnSampler(UncertaintyImputer):
         ------
         ValueError
             If random_state is invalid, the target column is missing, the model
-            is not fitted, or the input column is missing on a row that needs
-            target imputation.
+            is not fitted, ``y_train`` contains non-finite values, or the input
+            column is missing on a row that needs target imputation.
         """
         if self.knn is None:
             raise ValueError("Model not fitted: call fit() before imputation")
         random_state = validate_random_state(random_state)
+        y_train_array = y_train.to_numpy(dtype=float)
+        if not np.isfinite(y_train_array).all():
+            raise ValueError("y_train must contain only finite values")
         imputed_series = pd.Series(dtype="float64")
         bounds: BoundsPerPercentile = {
             (lp, up): ([], [])
@@ -733,8 +736,7 @@ class KnnSampler(UncertaintyImputer):
         X_missing = missing_rows[[input_col]]
         X_missing_array = self._transform(X_missing)
         _, indexes = self.knn.kneighbors(X_missing_array)
-        y_array = y_train.to_numpy()
-        y_neighbors = y_array[indexes]
+        y_neighbors = y_train_array[indexes]
         M, k = y_neighbors.shape
         if self.compute_bounds:
             for lp, up in zip(

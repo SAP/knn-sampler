@@ -240,6 +240,24 @@ def _parse_missing_values(fields: configparser.SectionProxy, name: str) -> Rate 
         ) from e
 
 
+_TRUTHY_VALUES = frozenset({"true", "1", "yes", "on"})
+_FALSY_VALUES = frozenset({"false", "0", "no", "off"})
+
+
+def _parse_bool(raw: str, option: str, context: str) -> bool:
+    """Parse a strict boolean option, rejecting unrecognized spellings."""
+    normalized = raw.strip().lower()
+    message = (
+        f"{option} should be a boolean ({', '.join(sorted(_TRUTHY_VALUES))} / "
+        f"{', '.join(sorted(_FALSY_VALUES))}), got '{raw}' for {context}"
+    )
+    if normalized in _TRUTHY_VALUES:
+        return True
+    if normalized in _FALSY_VALUES:
+        return False
+    raise ValueError(message)
+
+
 def _parse_seed(raw: str | None, option: str, context: str) -> int | None:
     """Parse an optional non-negative integer seed (blank or absent is None)."""
     if raw is None or raw.strip() == "":
@@ -394,14 +412,22 @@ def load_config(
 
     imputers_types: list[type[Imputer]] = [_str_to_imputer[i] for i in imputers_str]
 
-    plot_results = conf["plot"]["plot_results"] == "True"
-    profile = conf["profile"]["profile"] == "True"
+    plot_results = _parse_bool(
+        conf["plot"]["plot_results"], "plot_results", "plot configuration"
+    )
+    profile = _parse_bool(
+        conf["profile"]["profile"], "profile", "profile configuration"
+    )
     raw_dump_path = conf["profile"].get("dump_path", "").strip()
     # The file does not have to exist: dump_stats creates it on demand.
     profile_dump_path = (
         _resolve_path(raw_dump_path) if _strip_quotes(raw_dump_path).strip() else None
     )
-    print_profile_stats = conf["profile"].get("print_stats") == "True"
+    print_profile_stats = _parse_bool(
+        conf["profile"].get("print_stats", "False"),
+        "print_stats",
+        "profile configuration",
+    )
     execution_random_state = _parse_execution_random_state(conf)
     used_dataset_config = conf["dataset_selection"]["used_dataset"]
     try:
@@ -421,7 +447,7 @@ def load_config(
         "int": int,
         "int[]": lambda val: [int(v.strip()) for v in val.split(",")],
         "float": float,
-        "bool": lambda val: val.lower() in ("true", "1", "yes", "on"),
+        "bool": lambda val: _parse_bool(val, o_name, f"imputer {istr}"),
         "str": str,
     }
 
@@ -445,7 +471,7 @@ def load_config(
                 )
             try:
                 real_value = real_type(value)
-            except Exception as e:
+            except (ValueError, TypeError) as e:
                 raise ValueError(
                     f"Could not convert '{value}' into a '{value_type}'"
                 ) from e

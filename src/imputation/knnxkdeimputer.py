@@ -1,3 +1,5 @@
+from typing import cast
+
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
@@ -18,6 +20,10 @@ class KNNxKDEImputer(Imputer):
 
     This ordering is critical: TARGET_COL_IDX = 2 refers to the target column in the [Index, X, Y] matrix.
     The index column participates in distance calculations and affects neighbor selection, preserving the original kNNxKDE algorithm behavior from the research paper.
+    The unscaled index dominates neighbor distances as row count grows
+    (paper-compatible behavior).
+
+    Execution randomness is controlled by ``execute(random_state=...)``.
     """
 
     TARGET_COL_IDX = 2  # Index of target column in [Index, X, Y] matrix
@@ -43,8 +49,8 @@ class KNNxKDEImputer(Imputer):
         Parameters
         ----------
         random_state : int | None
-            Seed for the final per-cell draw. Candidate generation uses the
-            global NumPy RNG and is not fully reproducible (see README).
+            Seed for donor/KDE sampling and the final per-cell draw.
+            None leaves both stages nondeterministic.
 
         Returns
         -------
@@ -54,12 +60,13 @@ class KNNxKDEImputer(Imputer):
         Raises
         ------
         ValueError
-            If imputation samples cannot be generated.
+            If ``random_state`` is invalid.
         """
         random_state = validate_random_state(random_state)
         df = self.ml_data.df
         input_col = self.descriptor.input_column
         target_col = self.descriptor.target_column
+        target_pos = cast(int, df.columns.get_loc(target_col))
 
         scaler = MinMaxScaler()
         df[[input_col, target_col]] = scaler.fit_transform(df[[input_col, target_col]])
@@ -72,9 +79,9 @@ class KNNxKDEImputer(Imputer):
                 df[target_col].to_numpy(),
             ]
         )
-        samples = self.knnxkde.impute_samples(data_matrix)
+        samples = self.knnxkde.impute_samples(data_matrix, random_state=random_state)
 
-        if samples is None or len(samples) == 0:
+        if not samples:
             df[[input_col, target_col]] = scaler.inverse_transform(
                 df[[input_col, target_col]]
             )
@@ -83,7 +90,8 @@ class KNNxKDEImputer(Imputer):
         rng = np.random.default_rng(random_state)
         for (row_idx, col_idx), draws in samples.items():
             if col_idx == self.TARGET_COL_IDX and len(draws) > 0:
-                df.loc[row_idx, target_col] = rng.choice(draws)
+                # row_idx is positional; .loc would treat it as a label.
+                df.iloc[row_idx, target_pos] = rng.choice(draws)
 
         df[[input_col, target_col]] = scaler.inverse_transform(
             df[[input_col, target_col]]

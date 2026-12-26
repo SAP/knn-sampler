@@ -1,6 +1,9 @@
+from collections.abc import Sequence
+
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
+from matplotlib.axes import Axes
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from scipy.spatial.distance import euclidean
@@ -25,13 +28,15 @@ class ImputationPlot:
         self.missing_values = missing_values
         self.imputer_name = imputer_name
 
-    def _create_figure(self, figsize: tuple[int, int] = (10, 10)):
+    def _create_figure(
+        self, figsize: tuple[int, int] = (10, 10)
+    ) -> tuple[Figure, Axes]:
         """Helper method to create and store a new figure"""
         fig, ax = plt.subplots(figsize=figsize)
         self.figures.append(fig)
         return fig, ax
 
-    def plot_original_scatterplot(self, figsize: tuple[int, int] = (10, 10)):
+    def plot_original_scatterplot(self, figsize: tuple[int, int] = (10, 10)) -> None:
         _fig, ax = self._create_figure(figsize=figsize)
         sns.scatterplot(
             x=self.descriptor.input_column,
@@ -44,7 +49,7 @@ class ImputationPlot:
         ax.set_ylabel(self.descriptor.target_column)
         ax.legend()
 
-    def plot_original(self, figsize: tuple[int, int] = (10, 10)):
+    def plot_original(self, figsize: tuple[int, int] = (10, 10)) -> None:
         """Plot the original data: X vs Y (e.g., Irradiation vs Produced Energy)"""
         _fig, ax = self._create_figure(figsize=figsize)
         ax.scatter(
@@ -63,7 +68,7 @@ class ImputationPlot:
     def plot_imputation_results(
         self,
         figsize: tuple[int, int] = (10, 10),
-    ):
+    ) -> None:
         """Plot the imputed data: X vs Y (e.g., Irradiation vs Produced Energy)"""
         _fig, ax = self._create_figure(figsize=figsize)
         ax.scatter(
@@ -83,10 +88,10 @@ class ImputationPlot:
         self,
         lower_percentile: float,
         upper_percentile: float,
-        lower_bounds: list[float],
-        upper_bounds: list[float],
+        lower_bounds: Sequence[float],
+        upper_bounds: Sequence[float],
         figsize: tuple[int, int] = (12, 12),
-    ):
+    ) -> None:
         _fig, ax = self._create_figure(figsize=figsize)
 
         coverage_probability = np.mean(
@@ -126,13 +131,13 @@ class ImputationPlot:
             upper_sorted,
             color="gray",
             alpha=0.3,
-            label="Confidence Interval",
+            label="Empirical Neighborhood Interval",
         )
 
         ax.set_title(
             f"""
             {self.imputer_name}:
-            Confidence interval for {lower_percentile}% and {upper_percentile}% percentiles with sample size: {self.sample_size} and missing_values: {self.missing_values}
+            Empirical neighborhood interval for {lower_percentile}% and {upper_percentile}% percentiles with sample size: {self.sample_size} and missing_values: {self.missing_values}
             """
         )
 
@@ -150,7 +155,7 @@ class ImputationPlot:
         ax.set_ylabel(self.descriptor.target_column)
         ax.legend()
 
-    def plot_original_imputed(self, figsize: tuple[int, int] = (10, 10)):
+    def plot_original_imputed(self, figsize: tuple[int, int] = (10, 10)) -> None:
         _fig, ax = self._create_figure(figsize=figsize)
 
         sns.scatterplot(
@@ -189,7 +194,7 @@ class ImputationPlot:
         ax.set_ylabel(self.descriptor.target_column)
         ax.legend()
 
-    def plot_imputed_accuracy(self, figsize: tuple[int, int] = (10, 10)):
+    def plot_imputed_accuracy(self, figsize: tuple[int, int] = (10, 10)) -> None:
         distances = []
         for pred, actual in zip(
             self.plot_context.predicted_data[
@@ -198,7 +203,7 @@ class ImputationPlot:
             self.plot_context.actual_data[
                 [self.descriptor.input_column, self.descriptor.target_column]
             ].values,
-            strict=False,
+            strict=True,
         ):
             distances.append(euclidean(pred, actual))
         cmap = LinearSegmentedColormap.from_list(
@@ -216,9 +221,10 @@ class ImputationPlot:
         ax.set_title(f"{self.imputer_name}: Imputed Data Accuracy")
         ax.set_xlabel(self.descriptor.input_column)
         ax.set_ylabel(self.descriptor.target_column)
-        ax.legend()
 
-    def plot_local_distance(self, n=100, figsize: tuple[int, int] = (10, 10)):
+    def plot_local_distance(
+        self, n: int = 100, figsize: tuple[int, int] = (10, 10)
+    ) -> None:
         _fig, ax = self._create_figure(figsize=figsize)
 
         x = self.plot_context.predicted_data[self.descriptor.input_column]
@@ -245,9 +251,8 @@ class ImputationPlot:
         ax.set_title(f"{self.imputer_name}: Local Distance from True Values")
         ax.set_xlabel(self.descriptor.input_column)
         ax.set_ylabel(f"Average of {n} closest neighbor's distances for true value")
-        ax.legend()
 
-    def show(self, block=True):
+    def show(self, block: bool = True) -> None:
         backend = plt.get_backend().lower()
         if backend in {"agg", "svg", "pdf", "ps", "cairo", "template"}:
             # Non-interactive backends cannot display figures; skip to avoid
@@ -257,7 +262,7 @@ class ImputationPlot:
             fig.show()
         plt.show(block=block)
 
-    def close_all(self):
+    def close_all(self) -> None:
         """Close all figures created by this instance"""
         for fig in self.figures:
             plt.close(fig)

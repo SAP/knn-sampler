@@ -1,6 +1,7 @@
 import unittest
 from typing import Literal
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -10,6 +11,7 @@ from src.data_preparation.data_preparation import (
     ExcelDataPreparator,
     Rate,
 )
+from src.data_preparation.dataset_description import DatasetDescriptor
 from src.imputation import (
     Imputer,
     KnnImputer,
@@ -36,7 +38,7 @@ class TestImputation(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        def setupImputers(prepared_data: DataFrameMLData) -> list[Imputer]:
+        def setup_imputers(prepared_data: DataFrameMLData) -> list[Imputer]:
             return [
                 KnnSampler(
                     ml_data=prepared_data,
@@ -55,8 +57,8 @@ class TestImputation(unittest.TestCase):
         )
         cls.prep_gen, cls.act_gen, cls.generator = prepare_generated_data()
         cls.imputers = {
-            "dataset": setupImputers(cls.prep_dataset),
-            "generated": setupImputers(cls.prep_gen),
+            "dataset": setup_imputers(cls.prep_dataset),
+            "generated": setup_imputers(cls.prep_gen),
         }
 
         cls.dataset_results = {}
@@ -76,7 +78,9 @@ class TestImputation(unittest.TestCase):
                 imputer.fit()
                 results = imputer.execute()
                 self.dataset_results[imputer] = results, None
-                self.assertIsNotNone(results)
+                self.assertEqual(len(results), len(self.prep_dataset.df))
+                self.assertFalse(results["Y"].isna().any())
+                self.assertTrue(np.isfinite(results["Y"].to_numpy()).all())
 
     def test_impute_with_generated_data(self):
         for imputer in self.imputers["generated"]:
@@ -84,7 +88,9 @@ class TestImputation(unittest.TestCase):
                 imputer.fit()
                 results = imputer.execute()
                 self.generated_results[imputer] = results, None
-                self.assertIsNotNone(results)
+                self.assertEqual(len(results), len(self.prep_gen.df))
+                self.assertFalse(results["Y"].isna().any())
+                self.assertTrue(np.isfinite(results["Y"].to_numpy()).all())
 
     def test_plot_results(self):
         with self.subTest(source="plot dataset"):
@@ -123,8 +129,7 @@ class TestMultipleImputation(unittest.TestCase):
             compute_bounds=True,
         )
         results = do_imputation(sampler, iterations=nb_iterations)
-        # assert each element are of different sizes because knnsampler should produce different imputations based on random
-
+        # Each stochastic iteration must produce a distinct completed dataframe.
         set_result = {
             (tuple(map(tuple, df.values)), tuple(map(tuple, df.columns)))
             for df, _ in results[sampler]
@@ -143,11 +148,38 @@ class TestMultipleImputation(unittest.TestCase):
 
 
 def test_knnxkde_rejects_invalid_random_state():
-    from src.imputation.knnxkdeimputer import KNNxKDEImputer
-    from tests.testutils import prepare_generated_data
-
     prepared, _actual, _generator = prepare_generated_data()
     imputer = KNNxKDEImputer(ml_data=prepared)
     imputer.fit()
     with pytest.raises(ValueError, match=r"random_state.*non-negative integer"):
         imputer.execute(random_state=True)
+
+
+def test_knnxkde_handles_non_default_dataframe_index():
+    """Positional sample indices must not be interpreted as index labels."""
+    df = pd.DataFrame(
+        {
+            "X": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+            "Y": [1.0, 2.0, np.nan, 4.0, 5.0, 6.0, np.nan, 8.0],
+        },
+        index=[10, 11, 12, 13, 14, 15, 16, 17],
+    )
+    imputer = KNNxKDEImputer(DataFrameMLData(df, DatasetDescriptor("X", "Y")))
+    imputer.fit()
+    result = imputer.execute(random_state=7)
+    assert list(result.index) == list(df.index)
+    assert not result["Y"].isna().any()
+    np.testing.assert_allclose(
+        result.loc[[10, 11, 13, 14, 15, 17], "Y"].to_numpy(),
+        [1.0, 2.0, 4.0, 5.0, 6.0, 8.0],
+    )
+
+
+def test_knnxkde_seeded_execution_is_reproducible():
+    prepared, _actual, _generator = prepare_generated_data()
+    first = KNNxKDEImputer(prepared)
+    second = KNNxKDEImputer(prepared)
+    first.fit()
+    second.fit()
+    pd.testing.assert_frame_equal(first.execute(42), second.execute(42))
+    assert not first.execute(42).equals(first.execute(43))

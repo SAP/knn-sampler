@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+import pytest
 from sklearn.model_selection import KFold as SklearnKFold
 
 from src.data_preparation.data_description import DataFrameMLData
@@ -614,6 +615,91 @@ class TestKfoldSelection(unittest.TestCase):
 
                 with self.assertRaisesRegex(ValueError, "optimal_k_random_state"):
                     sampler.fit()
+
+
+def test_compute_bounds_populates_finite_ordered_intervals():
+    data = make_ml_data(total_size=40, complete_size=30)
+    sampler = KnnSampler(
+        data,
+        compute_bounds=True,
+        lower_percentiles=[5.0, 10.0],
+        upper_percentiles=[95.0, 90.0],
+        n_neighbors=4,
+        strategy="mean",
+    )
+    sampler.fit()
+    result = sampler.execute(7)
+    missing_count = int(data.df["Y"].isna().sum())
+    assert missing_count > 0
+    assert set(sampler.bounds) == {(5.0, 95.0), (10.0, 90.0)}
+    for (low_pct, up_pct), (lower, upper) in sampler.bounds.items():
+        assert len(lower) == len(upper) == missing_count
+        lower_arr = np.asarray(lower, dtype=float)
+        upper_arr = np.asarray(upper, dtype=float)
+        assert np.isfinite(lower_arr).all() and np.isfinite(upper_arr).all()
+        assert (lower_arr <= upper_arr).all()
+        assert low_pct < up_pct
+    assert (
+        np.asarray(sampler.bounds[(5.0, 95.0)][0])
+        <= np.asarray(sampler.bounds[(10.0, 90.0)][0])
+    ).all()
+    assert not result["Y"].isna().any()
+
+
+@pytest.mark.parametrize("strategy", ["sample", "mean", "median"])
+@pytest.mark.parametrize("scaling_fit", ["none", "standardization", "normalization"])
+def test_strategies_and_final_scaling_produce_finite_imputations(strategy, scaling_fit):
+    sampler = KnnSampler(
+        make_ml_data(total_size=40, complete_size=30),
+        compute_bounds=False,
+        strategy=strategy,
+        scaling_fit=scaling_fit,
+        n_neighbors=3,
+    )
+    sampler.fit()
+    result = sampler.execute(7)
+    assert not result["Y"].isna().any()
+    assert np.isfinite(result["Y"].to_numpy()).all()
+
+
+@pytest.mark.parametrize(
+    "option,value",
+    [
+        ("strategy", "mode"),
+        ("algorithm", "magic"),
+        ("weights", "exponential"),
+        ("scaling_optimal_k", "log"),
+        ("scaling_fit", "log"),
+        ("optimal_k_method", "aic"),
+    ],
+)
+def test_invalid_option_choices_raise(option, value):
+    with pytest.raises(ValueError, match=option):
+        KnnSampler(make_ml_data(20, 10), compute_bounds=False, **{option: value})
+
+
+def test_non_finite_training_target_is_rejected():
+    sampler = KnnSampler(
+        make_ml_data(total_size=20, complete_size=10),
+        compute_bounds=False,
+        n_neighbors=3,
+    )
+    sampler.fit()
+    y_train = sampler.ml_data.nona_sets().y.copy()
+    y_train.iloc[0] = np.nan
+    with pytest.raises(ValueError, match="y_train must contain only finite values"):
+        sampler.impute_for_dataset(sampler.ml_data.df, y_train)
+
+
+def test_duplicate_features_do_not_break_k_selection():
+    df = pd.DataFrame({"X": [1.0] * 8 + [2.0] * 4, "Y": [1.0] * 8 + [np.nan] * 4})
+    sampler = KnnSampler(
+        DataFrameMLData(df, DatasetDescriptor("X", "Y")),
+        compute_bounds=False,
+        strategy="mean",
+    )
+    sampler.fit()
+    assert 1 <= (sampler.optimal_k or 0) <= 8
 
 
 if __name__ == "__main__":

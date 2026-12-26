@@ -2,6 +2,7 @@ import itertools
 import math
 import multiprocessing as mp
 from collections import defaultdict
+from collections.abc import Sequence
 from functools import partial
 from itertools import product
 from typing import Literal
@@ -51,8 +52,8 @@ def plot_all_in_one(
     all_data: list[
         tuple[Geometry, MissingDataGenerator, list[pd.DataFrame], list[pd.DataFrame]]
     ],
-    coverage_labels,
-):
+    coverage_labels: Sequence[str],
+) -> None:
     plt.rcParams.update(
         {
             "axes.titlesize": 14,
@@ -157,10 +158,18 @@ def mechanism_key(mechanism: MissingDataGenerator) -> MechanismKey:
     return type(mechanism), None, None
 
 
-def process_combination(args: IterativeMetric):
+def process_combination(args: IterativeMetric) -> list[SingleResult]:
     geometry, mech, size, rate, iteration = args
-    mech = mech(missing_values=Rate(rate))  # type: ignore
-    generator = DataGenerator(1, size, mech, geometry)  # type: ignore
+    # Derive disjoint, replayable seeds from the combination coordinates so
+    # preparation, missingness injection and execution never share a stream.
+    preparation_seed, missingness_seed, execution_seed = (
+        int(child.generate_state(1)[0])
+        for child in np.random.SeedSequence(
+            [size, round(rate * 1000), iteration]
+        ).spawn(3)
+    )
+    missing = mech(missing_values=Rate(rate), random_state=missingness_seed)
+    generator = DataGenerator(1, size, missing, geometry, random_state=preparation_seed)
     generated_data = generator.prepare_data()
     sampler = KnnSampler(
         generated_data,
@@ -169,7 +178,7 @@ def process_combination(args: IterativeMetric):
         compute_bounds=True,
     )
     sampler.fit()
-    results = sampler.execute()
+    results = sampler.execute(execution_seed)
     context = ImputationContext.create_imputation_context(
         generated_data, generator.actual_values, results
     )
@@ -184,13 +193,17 @@ def process_combination(args: IterativeMetric):
             & (context.actual_data[generator.dataset_descriptor.target_column] <= ub)
         )
         results_batch.append(
-            (geometry, mech, up, size, rate, iteration, float(coverage_probability))  # type: ignore
+            (geometry, missing, up, size, rate, iteration, float(coverage_probability))
         )
 
     return results_batch
 
 
-def transform_results(results: list[SingleResult]):
+def transform_results(
+    results: list[SingleResult],
+) -> list[
+    tuple[Geometry, MissingDataGenerator, list[pd.DataFrame], list[pd.DataFrame]]
+]:
     result: dict[
         CoverageProbabilityKey, tuple[list[pd.DataFrame], list[pd.DataFrame]]
     ] = defaultdict(lambda: ([], []))
@@ -234,7 +247,7 @@ def transform_results(results: list[SingleResult]):
     return [(key[0], representatives[key], *value) for key, value in result.items()]
 
 
-def main():
+def main() -> list[list[SingleResult]]:
     combinations = list(product(*iterative_metrics))
     total_combinations = math.prod(map(len, iterative_metrics))  # type: ignore
     with mp.Pool(processes=mp.cpu_count()) as pool:

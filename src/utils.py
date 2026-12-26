@@ -111,7 +111,9 @@ def do_imputation(
     ValueError
         If random_state is not a non-negative integer or None.
     """
-    seed_count = 1 if iterations is None else max(iterations, 0)
+    if iterations is not None and iterations < 0:
+        raise ValueError(f"iterations must be >= 0, got {iterations}")
+    seed_count = 1 if iterations is None else iterations
     execution_seeds = _derive_execution_seeds(random_state, seed_count)
     if iterations is None:
         result: dict[Imputer, tuple[pd.DataFrame, float]] = {}
@@ -190,14 +192,24 @@ def instantiate_imputers(
     data: DataFrameMLData,
 ) -> Generator[Imputer, Any, None]:
     for ic, kwargs in imputer_classes.items():
-        try:
-            yield ic(data, **kwargs)
-        except TypeError as e:
-            unrecognized_args = [
-                arg
-                for arg in kwargs
-                if arg not in inspect.getfullargspec(ic.__init__)[0]
-            ]
-            raise ValueError(
-                f"Wrong configuration arguments for {ic.__name__}, unexpected hyperparameter(s) : {', '.join(unrecognized_args)}"
-            ) from e
+        parameters = inspect.signature(ic.__init__).parameters
+        accepts_kwargs = any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            for parameter in parameters.values()
+        )
+        if not accepts_kwargs:
+            accepted_args = {
+                name
+                for name, parameter in parameters.items()
+                if parameter.kind
+                in (
+                    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                    inspect.Parameter.KEYWORD_ONLY,
+                )
+            }
+            unrecognized_args = sorted(set(kwargs) - accepted_args)
+            if unrecognized_args:
+                raise ValueError(
+                    f"Wrong configuration arguments for {ic.__name__}, unexpected hyperparameter(s) : {', '.join(unrecognized_args)}"
+                )
+        yield ic(data, **kwargs)
